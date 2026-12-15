@@ -1,0 +1,25 @@
+{
+  "name": "police-case-cloudflare",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "cf dev",
+    "build": "cf build",
+    "deploy": "cf deploy",
+    "typecheck": "tsc --noEmit",
+    "db:migrate:local": "cf d1 migrations apply DB --local",
+    "db:migrate:remote": "cf d1 migrations apply DB --remote",
+    "cf-typegen": "cf workers types"
+  },
+  "dependencies": {
+    "hono": "^4.7.0"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.0.0",
+    "@cloudflare/workers-types": "^4.20250401.0",
+    "cf": "^1.1.0",
+    "typescript": "^5.8.2",
+    "vite": "^8.0.0"
+  }
+}

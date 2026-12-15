@@ -1,0 +1,1132 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ระบบติดตามสำนวนคดี สภ.เมืองนครปฐม — Cloudflare Edge</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="/static/styles.css?v=20261213b" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <!-- ==================== TOP BAR ==================== -->
+  <header class="topbar">
+    <div class="container-fluid d-flex flex-wrap justify-content-between align-items-center gap-2">
+      <div class="topbar-brand" id="brand-admin-trigger" title="ระบบติดตามสำนวนคดี สภ.เมืองนครปฐม">
+        <div class="topbar-logo">
+          <i class="bi bi-shield-check"></i>
+        </div>
+        <div>
+          <div class="topbar-title-row">
+            <h1 class="topbar-title">ระบบติดตามสำนวนคดี สภ.เมืองนครปฐม</h1>
+            <span class="edge-badge"><i class="bi bi-lightning-charge-fill"></i>Cloudflare Edge</span>
+          </div>
+          <div id="sync-status" class="topbar-sub">กำลังเชื่อมต่อข้อมูล...</div>
+        </div>
+      </div>
+
+      <!-- Quick Case Search Box -->
+      <div class="quick-search-wrap" id="quick-search-wrap">
+        <div class="quick-search-input-group">
+          <i class="bi bi-search quick-search-icon"></i>
+          <input
+            type="text"
+            id="quick-search-input"
+            class="quick-search-input"
+            placeholder="ค้นหาเลขคดีด่วน เช่น 523/69..."
+            autocomplete="off"
+          />
+          <button
+            type="button"
+            id="quick-search-clear"
+            class="quick-search-clear d-none"
+            title="ล้างคำค้นหา"
+            aria-label="ล้างคำค้นหา"
+          >
+            <i class="bi bi-x-lg"></i>
+          </button>
+        </div>
+        <div id="quick-search-dropdown" class="quick-search-dropdown d-none"></div>
+      </div>
+
+      <div class="d-flex align-items-center flex-wrap gap-2">
+        <div class="font-scale-group" id="font-size-switcher" role="group" aria-label="ปรับขนาดตัวอักษร">
+          <span class="font-scale-label">ขนาดตัวอักษร:</span>
+          <button type="button" class="btn-font-scale active" data-fscale="md" onclick="setFontScale('md')" title="ขนาดตัวอักษรปกติ">ปกติ</button>
+          <button type="button" class="btn-font-scale" data-fscale="lg" onclick="setFontScale('lg')" title="ขนาดตัวอักษรใหญ่">ใหญ่</button>
+          <button type="button" class="btn-font-scale" data-fscale="xl" onclick="setFontScale('xl')" title="ขนาดตัวอักษรใหญ่มาก">ใหญ่มาก</button>
+        </div>
+        <span id="source-badge" class="source-pill admin-only d-none d-xxl-inline-flex align-items-center">
+          <i class="bi bi-cloud-check text-warning me-1"></i>ต้นฉบับ: กำลังตรวจสอบ...
+        </span>
+        <button id="btn-auto-refresh" type="button" class="auto-refresh-pill" onclick="toggleAutoRefresh()" title="ตรวจสอบข้อมูลอัปเดตอัตโนมัติทุก 15 วินาที">
+          <span class="ar-dot"></span>
+          <span id="ar-label">Auto-Refresh (15 วิ): เปิด</span>
+        </button>
+        <span id="admin-mode-badge" class="admin-mode-pill admin-only">
+          <i class="bi bi-shield-lock-fill text-warning"></i>
+          <span>โหมดแอดมิน</span>
+          <button id="btn-admin-logout" type="button" class="btn-admin-logout" onclick="logoutAdmin()" title="ออกจากโหมดแอดมิน">ออก</button>
+        </span>
+        <button id="btn-open-dq" type="button" class="btn-topbar-util admin-only" onclick="openDataQualityModal()" title="ตรวจคุณภาพข้อมูลใน Excel (ปี 69+)">
+          <i class="bi bi-clipboard2-check"></i>
+          <span class="topbar-util-label">ตรวจข้อมูล Excel</span>
+          <span id="dq-badge-count" class="badge bg-warning text-dark rounded-pill d-none">0</span>
+        </button>
+        <button id="btn-open-notif" type="button" class="btn-topbar-util admin-only" onclick="openNotifModal()" title="ตั้งค่าแจ้งเตือน Telegram / LINE OA">
+          <i class="bi bi-bell-fill text-warning"></i>
+          <span class="topbar-util-label">ตั้งค่าแจ้งเตือน</span>
+        </button>
+        <button id="btn-sync" type="button" class="btn-sync-modern admin-only" onclick="syncNow()">
+          <i class="bi bi-arrow-repeat me-1"></i>ซิงก์ข้อมูลล่าสุด
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== MAIN SHELL ==================== -->
+  <main class="main-shell">
+    <!-- Navigation Tabs -->
+    <nav class="nav-shell" aria-label="เมนูหลัก">
+      <div class="nav-mode-wrap">
+        <ul class="nav-mode" id="main-tabs">
+          <li class="nav-item">
+            <a class="nav-link active" data-view="dashboard" onclick="switchView('dashboard')">
+              <i class="bi bi-speedometer2"></i>Dashboard ภาพรวม
+            </a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link" data-view="portal" onclick="switchView('portal')">
+              <i class="bi bi-person-workspace"></i>พอร์ทัล พงส.
+            </a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link" data-view="excel" onclick="switchView('excel')">
+              <i class="bi bi-table"></i>ตาราง Excel
+            </a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link" data-view="monthly" onclick="switchView('monthly')">
+              <i class="bi bi-calendar3"></i>รายงานรายเดือน
+            </a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link" data-view="alerts" onclick="switchView('alerts')">
+              <i class="bi bi-bell-fill text-danger"></i>ค้างเกิน 5 เดือน
+              <span id="nav-alert-badge" class="badge bg-danger rounded-pill">0</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link" data-view="crimes" onclick="switchView('crimes')">
+              <i class="bi bi-send-exclamation text-crimes"></i>ติดตาม (ตัด CRIMES)
+              <span id="nav-crimes-badge" class="badge badge-crimes rounded-pill">0</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link" data-view="roster" onclick="switchView('roster')">
+              <i class="bi bi-person-vcard"></i>รายชื่อ พงส.
+            </a>
+          </li>
+        </ul>
+      </div>
+
+      <div class="d-flex align-items-center gap-2 flex-shrink-0" id="global-sheet-selector-wrap">
+        <label for="global-sheet-select" class="text-muted small fw-semibold mb-0">ชุดข้อมูล:</label>
+        <select id="global-sheet-select" class="form-select form-select-sm" style="width: 185px;" onchange="onGlobalSheetChange()">
+          <option value="รวม 69">รวม 69 (คดีอาญา 2569)</option>
+          <option value="จร. 69">จร. 69 (คดีจราจร 2569)</option>
+          <option value="ALL">รวมทุกชีท</option>
+        </select>
+      </div>
+    </nav>
+
+    <!-- ==================== VIEW 1: DASHBOARD ==================== -->
+    <section id="view-dashboard">
+      <!-- 6 Clear KPI Cards -->
+      <div class="row g-3 mb-3">
+        <div class="col-6 col-md-4 col-xl-2">
+          <div class="kpi-card kpi-blue" onclick="jumpToExcel({})">
+            <div class="kpi-top">
+              <span class="kpi-label">คดีทั้งหมดในชีท</span>
+              <span class="kpi-icon-box kpi-icon-blue"><i class="bi bi-folder2-open"></i></span>
+            </div>
+            <div id="kpi-total" class="kpi-value text-primary">–</div>
+            <div class="kpi-sub">คลิกเพื่อดูตารางทั้งหมด</div>
+          </div>
+        </div>
+
+        <div class="col-6 col-md-4 col-xl-2">
+          <div class="kpi-card kpi-red" onclick="jumpToExcel({only_unsent: true})">
+            <div class="kpi-top">
+              <span class="kpi-label">อยู่ระหว่างสอบสวน</span>
+              <span class="kpi-icon-box kpi-icon-red"><i class="bi bi-hourglass-split"></i></span>
+            </div>
+            <div id="kpi-unsent" class="kpi-value text-danger">–</div>
+            <div class="kpi-sub">เลขหนังสือส่ง = ว่าง</div>
+          </div>
+        </div>
+
+        <div class="col-6 col-md-4 col-xl-2">
+          <div class="kpi-card kpi-purple" onclick="switchView('crimes')">
+            <div class="kpi-top">
+              <span class="kpi-label text-crimes">(ตัด CRIMES) รอส่งจริง</span>
+              <span class="kpi-icon-box kpi-icon-purple"><i class="bi bi-send-exclamation"></i></span>
+            </div>
+            <div id="kpi-sending" class="kpi-value text-crimes">–</div>
+            <div class="kpi-sub text-crimes">คลิกเพื่อติดตามส่งเล่มจริง</div>
+          </div>
+        </div>
+
+        <div class="col-6 col-md-4 col-xl-2">
+          <div class="kpi-card kpi-emerald" onclick="jumpToExcel({status: 'ส่งอัยการแล้ว'})">
+            <div class="kpi-top">
+              <span class="kpi-label">ส่งอัยการแล้ว</span>
+              <span class="kpi-icon-box kpi-icon-emerald"><i class="bi bi-check-circle-fill"></i></span>
+            </div>
+            <div id="kpi-sent" class="kpi-value text-success">–</div>
+            <div id="kpi-other-sub" class="kpi-sub">ปรับ / งดสอบสวน: –</div>
+          </div>
+        </div>
+
+        <div class="col-6 col-md-4 col-xl-2">
+          <div class="kpi-card kpi-amber" onclick="jumpToDueSoon419()">
+            <div class="kpi-top">
+              <span class="kpi-label text-amber">ใกล้ครบ 419/56 (≤15 วัน)</span>
+              <span class="kpi-icon-box kpi-icon-amber"><i class="bi bi-clock-history"></i></span>
+            </div>
+            <div id="kpi-due-soon" class="kpi-value text-amber">–</div>
+            <div id="kpi-due-soon-sub" class="kpi-sub text-amber">คลิกดูคดีใกล้ครบกำหนด</div>
+          </div>
+        </div>
+
+        <div class="col-6 col-md-4 col-xl-2">
+          <div class="kpi-card kpi-crimson" onclick="jumpToOver5m()">
+            <div class="kpi-top">
+              <span class="kpi-label text-danger">ค้างเกิน 5 เดือน</span>
+              <span class="kpi-icon-box kpi-icon-crimson"><i class="bi bi-exclamation-triangle-fill"></i></span>
+            </div>
+            <div id="kpi-over5m" class="kpi-value text-danger">–</div>
+            <div id="kpi-over6m-sub" class="kpi-sub text-danger fw-semibold">เกิน 6 ด.: – | เกิน 419: –</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Charts & Live Activity Feed -->
+      <div class="row g-3 mb-3">
+        <div class="col-lg-4">
+          <div class="surface-card p-3 h-100">
+            <h2 class="card-head-title mb-3">
+              <i class="bi bi-pie-chart-fill text-teal"></i>สัดส่วนสถานะสำนวน
+            </h2>
+            <div style="height: 235px; position: relative;">
+              <canvas id="chart-status"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-lg-4">
+          <div class="surface-card p-3 h-100">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+              <h2 class="card-head-title">
+                <i class="bi bi-bar-chart-fill text-danger"></i>อายุสำนวนค้าง (360 วัน)
+              </h2>
+              <div class="btn-group btn-group-sm" role="group" id="dash-scope-group">
+                <button type="button" class="btn btn-danger" data-scope="unsent" onclick="setDashScope('unsent')">สอบสวน</button>
+                <button type="button" class="btn btn-outline-secondary" data-scope="crimes" onclick="setDashScope('crimes')">ตัด CRIMES</button>
+                <button type="button" class="btn btn-outline-secondary" data-scope="all" onclick="setDashScope('all')">รวม</button>
+              </div>
+            </div>
+            <div style="height: 235px; position: relative;">
+              <canvas id="chart-age"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-lg-4">
+          <div class="surface-card h-100 d-flex flex-column overflow-hidden">
+            <div class="card-head-bar">
+              <div class="d-flex align-items-center gap-2">
+                <h2 class="card-head-title">
+                  <i class="bi bi-chat-dots-fill text-teal"></i>แชตอัปเดตล่าสุดจาก พงส.
+                </h2>
+                <span id="dash-activity-count" class="badge bg-info-subtle text-teal rounded-pill">0</span>
+              </div>
+              <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" title="รีเฟรชความเคลื่อนไหว" onclick="loadDashboardActivity()">
+                <i class="bi bi-arrow-clockwise"></i>
+              </button>
+            </div>
+            <div id="dash-activity-list" class="activity-list flex-grow-1">
+              <div class="p-4 text-center text-muted small">กำลังโหลดความเคลื่อนไหว...</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Investigator Summary Table -->
+      <div class="surface-card overflow-hidden">
+        <div class="card-head-bar">
+          <div>
+            <h2 class="card-head-title">
+              <i class="bi bi-people-fill text-teal"></i>สรุปสำนวนค้างรายบุคคล
+            </h2>
+            <small class="text-muted">คลิกชื่อ พงส. เพื่อดูตารางคดี | คลิกยอด (ตัด CRIMES) เพื่อเข้าหน้าติดตามส่งจริง</small>
+          </div>
+          <input
+            type="text"
+            id="dash-inv-search"
+            class="form-control form-control-sm"
+            style="width: 240px;"
+            placeholder="ค้นหาชื่อ / ตำแหน่ง / หมายเหตุ..."
+            oninput="renderDashInvTable()"
+          />
+        </div>
+        <div class="cf-table-wrap">
+          <table class="cf-table">
+            <colgroup>
+              <col style="width: 44px;" />
+              <col style="width: 240px;" />
+              <col style="width: 72px;" />
+              <col style="width: 90px;" />
+              <col style="width: 94px;" />
+              <col style="width: 72px;" />
+              <col style="width: 118px;" />
+              <col style="width: 66px;" />
+              <col style="width: 66px;" />
+              <col style="width: 66px;" />
+              <col style="width: 66px;" />
+              <col style="width: 66px;" />
+              <col style="width: 74px;" />
+              <col style="width: 78px;" />
+            </colgroup>
+            <thead>
+              <tr>
+                <th class="col-num">#</th>
+                <th class="col-text col-sticky">พนักงานสอบสวน</th>
+                <th class="col-num">ทั้งหมด</th>
+                <th class="col-num text-danger">ยังไม่ส่ง</th>
+                <th class="col-num text-crimes">(ตัด CRIMES)</th>
+                <th class="col-num text-success">ส่งแล้ว</th>
+                <th class="col-num">% ส่งแล้ว</th>
+                <th class="col-num">≤30 วัน</th>
+                <th class="col-num">1–3 ด.</th>
+                <th class="col-num">3–5 ด.</th>
+                <th class="col-num text-amber">5–6 ด.</th>
+                <th class="col-num text-danger">&gt;6 ด.</th>
+                <th class="col-num text-amber">ใกล้ 419</th>
+                <th class="col-num text-danger">เกิน 419</th>
+              </tr>
+            </thead>
+            <tbody id="dash-inv-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 2: INVESTIGATOR PORTAL ==================== -->
+    <section id="view-portal" class="d-none">
+      <div class="portal-hero mb-3">
+        <div class="row g-3 align-items-center">
+          <div class="col-lg-5">
+            <div class="d-flex align-items-center flex-wrap gap-2 mb-1">
+              <span class="edge-badge"><i class="bi bi-person-badge"></i>สำหรับพนักงานสอบสวน</span>
+              <span class="badge bg-light text-dark fw-semibold">เฉพาะชีทปี 69 ขึ้นไป</span>
+            </div>
+            <h5 class="fw-bold mb-1">พอร์ทัล พงส. — อัปเดตความคืบหน้าคดีด้วยตนเอง</h5>
+            <div class="small opacity-75">เลือกชื่อของท่านเพื่อดูเฉพาะสำนวนที่ค้างสอบสวนและ (ตัด CRIMES) พร้อมพิมพ์อัปเดตสถานะในแชตคดีได้ทันที</div>
+            <div id="portal-inv-meta" class="portal-inv-meta-strip d-none"></div>
+          </div>
+          <div class="col-lg-7">
+            <div class="row g-2 align-items-end">
+              <div class="col-sm-7">
+                <label for="portal-inv-select" class="form-label small fw-semibold mb-1 text-light">เลือกพนักงานสอบสวน</label>
+                <select id="portal-inv-select" class="form-select" onchange="onPortalInvChange()">
+                  <option value="">-- กรุณาเลือกชื่อ พงส. --</option>
+                </select>
+              </div>
+              <div class="col-sm-5 d-flex gap-2">
+                <button type="button" class="btn-sync-modern flex-grow-1 py-2" id="btn-copy-portal-link" onclick="copyPortalPersonalLink()">
+                  <i class="bi bi-link-45deg me-1"></i>คัดลอกลิงก์ส่วนตัว พงส.
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="portal-controls" class="surface-card p-3 mb-3 d-none">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <div class="d-flex flex-wrap gap-2" id="portal-filter-pills">
+            <button type="button" class="portal-filter-pill active" data-pfilter="all" onclick="setPortalFilter('all')">
+              ทั้งหมดที่ค้าง <span class="badge bg-light text-dark ms-1" id="pf-count-all">0</span>
+            </button>
+            <button type="button" class="portal-filter-pill" data-pfilter="unsent" onclick="setPortalFilter('unsent')">
+              อยู่ระหว่างสอบสวน <span class="badge bg-danger ms-1" id="pf-count-unsent">0</span>
+            </button>
+            <button type="button" class="portal-filter-pill" data-pfilter="crimes" onclick="setPortalFilter('crimes')">
+              (ตัด CRIMES) <span class="badge badge-crimes ms-1" id="pf-count-crimes">0</span>
+            </button>
+            <button type="button" class="portal-filter-pill" data-pfilter="urgent" onclick="setPortalFilter('urgent')">
+              เร่งด่วน (419 / ≥5 ด.) <span class="badge bg-warning text-dark ms-1" id="pf-count-urgent">0</span>
+            </button>
+          </div>
+          <div class="d-flex align-items-center gap-2">
+            <input
+              type="text"
+              id="portal-search"
+              class="form-control form-control-sm"
+              style="width: 220px;"
+              placeholder="กรองเลขคดี / ข้อหา..."
+              oninput="renderPortalCards()"
+            />
+            <button type="button" class="btn btn-sm btn-outline-secondary" onclick="loadPortalCases()" title="รีเฟรชรายการคดี">
+              <i class="bi bi-arrow-clockwise"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div id="portal-cards-container" class="row g-3">
+        <div class="col-12">
+          <div class="surface-card p-5 text-center text-muted">
+            <i class="bi bi-person-check fs-1 text-teal opacity-50 d-block mb-2"></i>
+            <h6 class="fw-bold text-dark">กรุณาเลือกชื่อพนักงานสอบสวนด้านบน</h6>
+            <p class="small mb-0">ระบบจะจำชื่อที่เลือกไว้ในเครื่องนี้ให้อัตโนมัติ หรือใช้ลิงก์ส่วนตัวของ พงส. เพื่อเปิดหน้านี้ได้ทันที</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 3: EXCEL TABLE ==================== -->
+    <section id="view-excel" class="d-none">
+      <div class="surface-card p-3 mb-3">
+        <div class="row g-2 align-items-end">
+          <div class="col-md-3">
+            <label for="fx-q" class="form-label small fw-semibold mb-1">ค้นหา (เลขคดี / พงส. / ข้อหา / แชต)</label>
+            <input type="text" id="fx-q" class="form-control form-control-sm" placeholder="พิมพ์คำค้นหา..." oninput="debouncedLoadCases()" />
+          </div>
+          <div class="col-md-2">
+            <label for="fx-inv" class="form-label small fw-semibold mb-1">พนักงานสอบสวน</label>
+            <select id="fx-inv" class="form-select form-select-sm" onchange="loadExcelCases()">
+              <option value="">-- ทั้งหมด --</option>
+            </select>
+          </div>
+          <div class="col-md-2">
+            <label for="fx-status" class="form-label small fw-semibold mb-1">สถานะสำนวน</label>
+            <select id="fx-status" class="form-select form-select-sm" onchange="loadExcelCases()">
+              <option value="">-- ทั้งหมด --</option>
+              <option value="อยู่ระหว่างสอบสวน">อยู่ระหว่างสอบสวน (ว่าง)</option>
+              <option value="อยู่ระหว่างส่งอัยการ">(ตัด CRIMES) อยู่ระหว่างส่งอัยการ</option>
+              <option value="ส่งอัยการแล้ว">ส่งอัยการแล้ว</option>
+              <option value="ปรับ">ปรับ</option>
+              <option value="งดการสอบสวน">งดการสอบสวน</option>
+            </select>
+          </div>
+          <div class="col-md-2">
+            <label for="fx-age" class="form-label small fw-semibold mb-1">ช่วงอายุสำนวน</label>
+            <select id="fx-age" class="form-select form-select-sm" onchange="loadExcelCases()">
+              <option value="">-- ทั้งหมด --</option>
+              <option value="เกิน 6 เดือน">เกิน 6 เดือน</option>
+              <option value="5-6 เดือน">5-6 เดือน</option>
+              <option value="3-5 เดือน">3-5 เดือน</option>
+              <option value="1-3 เดือน">1-3 เดือน</option>
+              <option value="ไม่เกิน 30 วัน">ไม่เกิน 30 วัน</option>
+            </select>
+          </div>
+          <div class="col-md-3 d-flex flex-wrap gap-2 align-items-center">
+            <div class="form-check form-check-inline mb-0">
+              <input class="form-check-input" type="checkbox" id="fx-unsent" onchange="loadExcelCases()" />
+              <label class="form-check-label small fw-semibold text-danger" for="fx-unsent">ยังไม่ส่ง</label>
+            </div>
+            <div class="form-check form-check-inline mb-0">
+              <input class="form-check-input" type="checkbox" id="fx-over5m" onchange="loadExcelCases()" />
+              <label class="form-check-label small fw-semibold text-amber" for="fx-over5m">เกิน 5 ด.</label>
+            </div>
+            <div class="form-check form-check-inline mb-0">
+              <input class="form-check-input" type="checkbox" id="fx-due419" onchange="loadExcelCases()" />
+              <label class="form-check-label small fw-semibold text-amber" for="fx-due419">ใกล้ครบ 419</label>
+            </div>
+            <button type="button" class="btn btn-outline-secondary btn-sm" onclick="resetExcelFilters()">ล้างตัวกรอง</button>
+            <button type="button" class="btn btn-teal btn-sm" onclick="exportCsv()">
+              <i class="bi bi-download me-1"></i>CSV
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="excel-wrapper">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 px-3 py-2 bg-light border-bottom">
+          <div class="small fw-semibold">
+            ชีทปัจจุบัน: <span id="excel-active-label" class="text-teal fw-bold">–</span>
+            <span id="excel-row-count" class="text-muted ms-2">(0 รายการ)</span>
+          </div>
+          <div class="d-flex align-items-center gap-2">
+            <button type="button" class="btn btn-sm btn-outline-secondary py-0" onclick="changePage(-1)">◀ ก่อนหน้า</button>
+            <span id="excel-page-info" class="small fw-semibold">หน้า 1/1</span>
+            <button type="button" class="btn btn-sm btn-outline-secondary py-0" onclick="changePage(1)">ถัดไป ▶</button>
+          </div>
+        </div>
+
+        <div id="excel-missing-banner" class="alert alert-info m-3 d-none">
+          <h6 class="fw-bold mb-1"><i class="bi bi-info-circle me-1"></i>ยังไม่มีชีท <span id="missing-sheet-name"></span> ในไฟล์ต้นฉบับ</h6>
+          <p class="mb-0 small">เมื่อเพิ่มชีทในไฟล์หลักและซิงก์ข้อมูล ระบบจะแสดงอัตโนมัติทันที</p>
+        </div>
+
+        <div class="excel-scroll" id="excel-scroll-box">
+          <table class="excel-grid">
+            <colgroup>
+              <col style="width: 48px;" />
+              <col style="width: 148px;" />
+              <col style="width: 190px;" />
+              <col style="width: 245px;" />
+              <col style="width: 96px;" />
+              <col style="width: 96px;" />
+              <col style="width: 102px;" />
+              <col style="width: 96px;" />
+              <col style="width: 132px;" />
+              <col style="width: 118px;" />
+              <col style="width: 128px;" />
+              <col style="width: 148px;" />
+              <col style="width: 96px;" />
+              <col style="width: 145px;" />
+              <col style="width: 112px;" />
+              <col style="width: 210px;" />
+              <col style="width: 250px;" />
+            </colgroup>
+            <thead>
+              <tr>
+                <th class="col-num">#</th>
+                <th class="col-text col-case-sticky" onclick="sortExcel('case_key')">เลขคดี ⇅</th>
+                <th class="col-text" onclick="sortExcel('investigator')">ชื่อ พงส. ผู้รับผิดชอบ ⇅</th>
+                <th class="col-text" onclick="sortExcel('charge')">ข้อหา ⇅</th>
+                <th class="col-date" onclick="sortExcel('incident_date')">เกิดเหตุ</th>
+                <th class="col-date" onclick="sortExcel('report_date')">รับแจ้งเหตุ</th>
+                <th class="col-date" onclick="sortExcel('received_iso')">รับคำร้องทุกข์ ⇅</th>
+                <th class="col-text">ผู้ต้องหา</th>
+                <th class="col-date">ครบกำหนด 419/56</th>
+                <th class="col-text">ขยายเวลา</th>
+                <th class="col-text">ผลชั้นสอบสวน</th>
+                <th class="col-text" onclick="sortExcel('send_no')">เลขหนังสือส่ง ⇅</th>
+                <th class="col-date">ว/ด/ป ส่ง</th>
+                <th class="col-text" onclick="sortExcel('status')">สถานะ ⇅</th>
+                <th class="col-num" onclick="sortExcel('duration_days')">ผ่านมา ⇅</th>
+                <th class="col-text">หมายเหตุ</th>
+                <th class="col-text">ความคืบหน้า / แชต</th>
+              </tr>
+            </thead>
+            <tbody id="excel-tbody"></tbody>
+          </table>
+        </div>
+
+        <div class="excel-tabs-bar" id="excel-tabs-bar"></div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 4: MONTHLY REPORT ==================== -->
+    <section id="view-monthly" class="d-none">
+      <div class="surface-card p-3 mb-3">
+        <div class="row g-2 align-items-end">
+          <div class="col-md-3">
+            <label for="mr-sheet" class="form-label small fw-semibold mb-1">เลือกชีท</label>
+            <select id="mr-sheet" class="form-select form-select-sm" onchange="loadMonthlyReport(true)">
+              <option value="รวม 69">รวม 69</option>
+              <option value="จร. 69">จร. 69</option>
+              <option value="ALL">รวมทุกชีท</option>
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label for="mr-month" class="form-label small fw-semibold mb-1">เลือกเดือนรับคำร้องทุกข์</label>
+            <select id="mr-month" class="form-select form-select-sm" onchange="loadMonthlyReport(false)"></select>
+          </div>
+          <div class="col-md-6 d-flex flex-wrap gap-3 justify-content-md-end tabular-nums">
+            <div><span class="text-muted small">คดีในเดือนนี้:</span> <strong id="mr-total" class="text-primary fs-5">0</strong></div>
+            <div><span class="text-muted small">ยังไม่ส่งสำนวน:</span> <strong id="mr-unsent" class="text-danger fs-5">0</strong></div>
+            <div><span class="text-muted small">เกินกำหนด 419/56:</span> <strong id="mr-over419" class="text-amber fs-5">0</strong></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="row g-3">
+        <div class="col-lg-5">
+          <div class="surface-card overflow-hidden">
+            <div class="card-head-bar">
+              <h2 class="card-head-title">สรุปยอดราย พงส. ประจำเดือน <span id="mr-label-1"></span></h2>
+            </div>
+            <div class="cf-table-wrap">
+              <table class="cf-table">
+                <colgroup>
+                  <col style="width: auto;" />
+                  <col style="width: 78px;" />
+                  <col style="width: 78px;" />
+                  <col style="width: 72px;" />
+                  <col style="width: 82px;" />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th class="col-text">พนักงานสอบสวน</th>
+                    <th class="col-num">รับเดือนนี้</th>
+                    <th class="col-num text-danger">ยังไม่ส่ง</th>
+                    <th class="col-num text-success">ส่งแล้ว</th>
+                    <th class="col-num text-danger">เกิน 419</th>
+                  </tr>
+                </thead>
+                <tbody id="mr-inv-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+        <div class="col-lg-7">
+          <div class="surface-card overflow-hidden">
+            <div class="card-head-bar">
+              <h2 class="card-head-title">รายการคดีประจำเดือน <span id="mr-label-2"></span></h2>
+            </div>
+            <div class="cf-table-wrap" style="max-height: 540px; overflow-y: auto;">
+              <table class="cf-table">
+                <colgroup>
+                  <col style="width: 96px;" />
+                  <col style="width: 175px;" />
+                  <col style="width: auto;" />
+                  <col style="width: 96px;" />
+                  <col style="width: 96px;" />
+                  <col style="width: 132px;" />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th class="col-text col-sticky">เลขคดี</th>
+                    <th class="col-text">พงส.</th>
+                    <th class="col-text">ข้อหา</th>
+                    <th class="col-date">รับคำร้องทุกข์</th>
+                    <th class="col-num">ผ่านมา</th>
+                    <th class="col-text">สถานะ</th>
+                  </tr>
+                </thead>
+                <tbody id="mr-cases-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 5: ALERTS (> 5 MONTHS) ==================== -->
+    <section id="view-alerts" class="d-none">
+      <div class="surface-card p-3 mb-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <div>
+            <h2 class="card-head-title text-danger mb-1">
+              <i class="bi bi-exclamation-triangle-fill"></i>ศูนย์แจ้งเตือนสำนวนค้างสอบสวนเกินกำหนด (ชีทปี 69 ขึ้นไป)
+            </h2>
+            <small class="text-muted">เฉพาะสำนวนอยู่ระหว่างสอบสวน คำนวณจากวันรับคำร้องทุกข์ด้วยสูตร 360 วัน</small>
+          </div>
+          <div class="d-flex align-items-center gap-2">
+            <label for="alert-min-days" class="small fw-semibold mb-0">เกณฑ์แจ้งเตือน:</label>
+            <select id="alert-min-days" class="form-select form-select-sm" style="width: 185px;" onchange="loadAlerts()">
+              <option value="150" selected>เกิน 5 เดือน (≥150 วัน)</option>
+              <option value="180">เกิน 6 เดือน (≥180 วัน)</option>
+              <option value="90">เกิน 3 เดือน (≥90 วัน)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div id="alerts-container" class="row g-3"></div>
+    </section>
+
+    <!-- ==================== VIEW 6: CRIMES FOLLOW-UP ==================== -->
+    <section id="view-crimes" class="d-none">
+      <div class="surface-card p-3 mb-3">
+        <div class="row g-2 align-items-end">
+          <div class="col-md-4">
+            <h2 class="card-head-title text-crimes mb-1">
+              <i class="bi bi-send-exclamation-fill"></i>ติดตามส่งเล่มสำนวนจริง — (ตัด CRIMES)
+            </h2>
+            <small class="text-muted">ติดตามเล่มสำนวนตัวจริงและเลขหนังสือส่งอัยการกับ พงส.</small>
+          </div>
+          <div class="col-md-2">
+            <label for="cr-sheet" class="form-label small fw-semibold mb-1">ชุดข้อมูล</label>
+            <select id="cr-sheet" class="form-select form-select-sm" onchange="loadCrimesFollowup()">
+              <option value="ALL">รวมทุกชีท</option>
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label for="cr-q" class="form-label small fw-semibold mb-1">ค้นหา (เลขคดี / พงส. / ข้อหา / แชต)</label>
+            <input type="text" id="cr-q" class="form-control form-control-sm" placeholder="พิมพ์คำค้นหา..." oninput="debouncedLoadCrimes()" />
+          </div>
+          <div class="col-md-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div class="form-check mb-0">
+              <input class="form-check-input" type="checkbox" id="cr-untracked" onchange="loadCrimesFollowup()" />
+              <label class="form-check-label small fw-semibold" for="cr-untracked">เฉพาะยังไม่เคยจดติดตาม</label>
+            </div>
+            <div class="small fw-semibold tabular-nums">
+              รวม <span id="cr-total-count" class="text-crimes">0</span> |
+              ตามแล้ว <span id="cr-tracked-count" class="text-success">0</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="crimes-container" class="row g-3"></div>
+    </section>
+
+    <!-- ==================== VIEW 7: INVESTIGATOR ROSTER ==================== -->
+    <section id="view-roster" class="d-none">
+      <div class="surface-card p-3 mb-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+          <div>
+            <h2 class="card-head-title mb-1">
+              <i class="bi bi-person-vcard-fill text-teal"></i>ทำเนียบรายชื่อพนักงานสอบสวน สภ.เมืองนครปฐม
+            </h2>
+            <small class="text-muted">
+              ทั้งหมด <strong id="roster-total-count">0</strong> นาย (ปฏิบัติหน้าที่ <strong id="roster-active-count" class="text-success">0</strong> นาย) · ยอดคดีจากชีทปี 69 ขึ้นไป
+            </small>
+          </div>
+          <input
+            type="text"
+            id="roster-search"
+            class="form-control form-control-sm"
+            style="width: 240px;"
+            placeholder="ค้นหาชื่อ / ตำแหน่ง / หมายเหตุ..."
+            oninput="renderRosterTable()"
+          />
+        </div>
+        <div class="d-flex flex-wrap gap-1" id="roster-pos-pills"></div>
+      </div>
+
+      <div class="surface-card overflow-hidden">
+        <div class="cf-table-wrap">
+          <table class="cf-table">
+            <colgroup>
+              <col style="width: 48px;" />
+              <col style="width: 245px;" />
+              <col style="width: 170px;" />
+              <col style="width: 110px;" />
+              <col style="width: 96px;" />
+              <col style="width: 100px;" />
+              <col style="width: 100px;" />
+              <col style="width: 86px;" />
+              <col style="width: 136px;" />
+            </colgroup>
+            <thead>
+              <tr>
+                <th class="col-num">#</th>
+                <th class="col-text col-sticky">ชื่อ-สกุล พงส.</th>
+                <th class="col-text">ตำแหน่ง</th>
+                <th class="col-text">หมายเหตุ</th>
+                <th class="col-num">ทั้งหมด (69+)</th>
+                <th class="col-num text-danger">ค้างสอบสวน</th>
+                <th class="col-num text-crimes">(ตัด CRIMES)</th>
+                <th class="col-num text-amber">เกิน 5 ด.</th>
+                <th class="col-num">อัปเดตคดี</th>
+              </tr>
+            </thead>
+            <tbody id="roster-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== CASE DETAIL & PROGRESS CHAT DRAWER ==================== -->
+  <div id="case-drawer-backdrop" class="drawer-backdrop" onclick="closeCaseDrawer()"></div>
+  <aside id="case-drawer" class="case-drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-case-key" aria-hidden="true">
+    <div class="drawer-header">
+      <div class="d-flex justify-content-between align-items-start gap-2">
+        <div>
+          <div class="d-flex align-items-center flex-wrap gap-2">
+            <span class="fs-5 fw-bold" id="drawer-case-key">คดี –</span>
+            <span class="badge bg-light text-dark" id="dr-sheet-badge">–</span>
+            <span id="dr-status-badge"></span>
+          </div>
+          <div class="small opacity-75 mt-1" id="dr-subtitle">รายละเอียดและบันทึกความคืบหน้าสำนวน</div>
+        </div>
+        <button type="button" class="btn btn-sm btn-outline-light border-0 fs-5 lh-1 px-2" onclick="closeCaseDrawer()" aria-label="ปิดหน้าต่าง">
+          <i class="bi bi-x-lg"></i>
+        </button>
+      </div>
+      <div class="d-flex flex-wrap gap-2 mt-2">
+        <button type="button" class="btn-sync-modern" id="dr-copy-link-btn" onclick="copyActiveCaseLink()">
+          <i class="bi bi-share-fill me-1"></i>คัดลอกลิงก์ให้ พงส. อัปเดต
+        </button>
+        <button type="button" class="btn-topbar-util" id="dr-note-btn" onclick="openNoteFromDrawer()">
+          <i class="bi bi-pencil-square me-1"></i>โน้ตติดตาม (ธุรการ)
+        </button>
+      </div>
+    </div>
+
+    <div class="drawer-summary">
+      <div id="drawer-summary-grid" class="summary-grid"></div>
+    </div>
+
+    <div class="px-3 py-2 bg-white border-bottom d-flex justify-content-between align-items-center flex-shrink-0">
+      <div class="small fw-bold text-dark">
+        <i class="bi bi-chat-left-text-fill text-teal me-1"></i>
+        ประวัติแชต / อัปเดตความคืบหน้า (<span id="dr-chat-count">0</span>)
+      </div>
+      <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" onclick="refreshActiveCaseChat()" title="โหลดข้อความล่าสุด">
+        <i class="bi bi-arrow-clockwise"></i> รีเฟรช
+      </button>
+    </div>
+
+    <div id="drawer-chat-list" class="drawer-timeline"></div>
+
+    <div class="drawer-composer">
+      <div class="row g-2 mb-2">
+        <div class="col-7">
+          <label for="chat-sender-name" class="form-label small fw-semibold mb-1">ชื่อผู้ส่ง / พงส.</label>
+          <input
+            type="text"
+            id="chat-sender-name"
+            list="investigator-datalist"
+            class="form-control form-control-sm"
+            placeholder="พิมพ์หรือเลือกชื่อ พงส. / ผู้บันทึก..."
+          />
+        </div>
+        <div class="col-5">
+          <label for="chat-sender-role" class="form-label small fw-semibold mb-1">บทบาท</label>
+          <select id="chat-sender-role" class="form-select form-select-sm">
+            <option value="พนักงานสอบสวน">พนักงานสอบสวน</option>
+            <option value="ธุรการ/แอดมิน">ธุรการ/แอดมิน</option>
+            <option value="ผู้บังคับบัญชา">ผู้บังคับบัญชา</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="small fw-semibold text-muted mb-1">ขั้นความคืบหน้า (แตะเลือกได้):</div>
+      <div class="stage-chips-wrap" id="chat-stage-chips">
+        <button type="button" class="stage-chip" data-stage="กำลังสอบพยาน">กำลังสอบพยาน</button>
+        <button type="button" class="stage-chip" data-stage="รอผลตรวจพิสูจน์">รอผลตรวจพิสูจน์</button>
+        <button type="button" class="stage-chip" data-stage="อยู่ระหว่างสรุปสำนวน">อยู่ระหว่างสรุปสำนวน</button>
+        <button type="button" class="stage-chip" data-stage="นัดส่งอัยการ">นัดส่งอัยการ</button>
+        <button type="button" class="stage-chip" data-stage="ส่งเล่มจริงแล้ว">ส่งเล่มจริงแล้ว</button>
+        <button type="button" class="stage-chip" data-stage="ติดปัญหา/ขอขยายเวลา">ติดปัญหา/ขอขยายเวลา</button>
+      </div>
+
+      <div class="d-flex gap-2 align-items-end">
+        <textarea
+          id="chat-message-input"
+          class="form-control form-control-sm"
+          rows="2"
+          placeholder="พิมพ์ความคืบหน้าคดี... (Ctrl+Enter เพื่อส่ง)"
+        ></textarea>
+        <button type="button" class="btn btn-teal btn-sm px-3 py-2 flex-shrink-0" id="chat-send-btn" onclick="submitCaseChat()">
+          <i class="bi bi-send-fill me-1"></i>ส่ง
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <datalist id="investigator-datalist"></datalist>
+
+  <!-- ==================== FOLLOW-UP NOTE MODAL ==================== -->
+  <div id="note-modal" class="note-modal-backdrop d-none" role="dialog" aria-modal="true" onclick="if(event.target===this) closeNoteModal()">
+    <div class="card note-modal-card border-0">
+      <div class="card-header bg-white d-flex justify-content-between align-items-center py-2">
+        <h6 class="mb-0 fw-bold text-crimes"><i class="bi bi-pencil-square me-1"></i>บันทึกการติดตามสำนวน</h6>
+        <button type="button" class="btn-close btn-sm" onclick="closeNoteModal()" aria-label="ปิด"></button>
+      </div>
+      <div class="card-body">
+        <div class="bg-light rounded p-2 mb-3 small">
+          <div><strong>เลขคดี:</strong> <span id="nm-case-key" class="text-teal fw-bold"></span> (<span id="nm-sheet"></span>)</div>
+          <div><strong>พงส.:</strong> <span id="nm-inv"></span></div>
+          <div><strong>ข้อหา:</strong> <span id="nm-charge"></span></div>
+        </div>
+        <div class="mb-3">
+          <label for="nm-status" class="form-label small fw-semibold">สถานะการติดตาม</label>
+          <select id="nm-status" class="form-select form-select-sm">
+            <option value="">-- ยังไม่ระบุ --</option>
+            <option value="ทวงแล้ว">ทวงแล้ว</option>
+            <option value="นัดส่งแล้ว">นัดส่งแล้ว</option>
+            <option value="รอเอกสาร/ผลตรวจ">รอเอกสาร/ผลตรวจ</option>
+            <option value="ส่งเล่มแล้ว (รอลงเลข)">ส่งเล่มแล้ว (รอลงเลข)</option>
+          </select>
+        </div>
+        <div class="mb-3">
+          <label for="nm-note" class="form-label small fw-semibold">รายละเอียด / โน้ตการทวง</label>
+          <textarea id="nm-note" class="form-control form-control-sm" rows="3" placeholder="เช่น ทวงแล้ว พงส. นัดส่งเล่มวันศุกร์นี้..."></textarea>
+        </div>
+        <div class="d-flex justify-content-between align-items-center">
+          <button type="button" class="btn btn-outline-danger btn-sm" onclick="clearNoteInModal()">
+            <i class="bi bi-trash me-1"></i>ล้างโน้ต
+          </button>
+          <div class="d-flex gap-2">
+            <button type="button" class="btn btn-secondary btn-sm" onclick="closeNoteModal()">ปิด</button>
+            <button type="button" class="btn btn-teal btn-sm px-3" id="nm-save-btn" onclick="saveNoteFromModal()">
+              <i class="bi bi-check2 me-1"></i>บันทึก
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Hidden Upload Modal placeholder (Cloudflare syncs from Google Drive automatically) -->
+  <div id="upload-modal" class="note-modal-backdrop d-none" role="dialog" aria-modal="true" aria-labelledby="upload-modal-title" onclick="if(event.target===this) closeUploadModal()">
+    <div class="card note-modal-card modal-card-lg border-0">
+      <div class="card-header bg-white d-flex justify-content-between align-items-center py-2">
+        <h6 id="upload-modal-title" class="mb-0 fw-bold">ซิงก์ข้อมูลจาก Google Drive</h6>
+        <button type="button" class="btn-close btn-sm" onclick="closeUploadModal()" aria-label="ปิด"></button>
+      </div>
+      <div class="card-body">
+        <div id="upload-override-banner" class="alert alert-info py-2 px-3 small d-none">ระบบ Cloudflare ซิงก์ข้อมูลจาก Google Drive อัตโนมัติทุก 10 นาที</div>
+        <div id="upload-dropzone" class="upload-dropzone mb-3 d-none">
+          <input type="file" id="upload-file-input" accept=".xlsx" class="d-none" />
+        </div>
+        <div id="upload-status-box" class="d-none"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== DATA QUALITY SCANNER MODAL ==================== -->
+  <div id="dq-modal" class="note-modal-backdrop d-none" role="dialog" aria-modal="true" aria-labelledby="dq-modal-title" onclick="if(event.target===this) closeDataQualityModal()">
+    <div class="card note-modal-card modal-card-xl border-0">
+      <div class="card-header bg-white d-flex justify-content-between align-items-center py-2">
+        <div>
+          <h6 id="dq-modal-title" class="mb-0 fw-bold text-dark">
+            <i class="bi bi-clipboard2-check-fill text-teal me-1"></i>ตรวจคุณภาพข้อมูลใน Excel (ชีทปี 69 ขึ้นไป)
+          </h6>
+          <div id="dq-summary-text" class="small text-muted">กำลังตรวจสอบข้อมูล...</div>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+          <button type="button" class="btn btn-sm btn-outline-secondary" onclick="loadDataQuality()" title="ตรวจซ้ำ">
+            <i class="bi bi-arrow-clockwise"></i> ตรวจซ้ำ
+          </button>
+          <button type="button" class="btn-close btn-sm" onclick="closeDataQualityModal()" aria-label="ปิด"></button>
+        </div>
+      </div>
+      <div class="px-3 py-2 bg-light border-bottom d-flex flex-wrap gap-1" id="dq-filter-pills"></div>
+      <div class="modal-scroll-body">
+        <div class="cf-table-wrap">
+          <table class="cf-table">
+            <colgroup>
+              <col style="width: 82px;" />
+              <col style="width: 165px;" />
+              <col style="width: 90px;" />
+              <col style="width: 72px;" />
+              <col style="width: 105px;" />
+              <col style="width: 175px;" />
+              <col style="width: auto;" />
+              <col style="width: 92px;" />
+            </colgroup>
+            <thead>
+              <tr>
+                <th class="col-text">ระดับ</th>
+                <th class="col-text">ประเภทปัญหา</th>
+                <th class="col-text">ชีท</th>
+                <th class="col-num">แถว</th>
+                <th class="col-text">เลขคดี</th>
+                <th class="col-text">พงส.</th>
+                <th class="col-text">รายละเอียด</th>
+                <th class="col-num">เปิดแชต</th>
+              </tr>
+            </thead>
+            <tbody id="dq-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="card-footer bg-white d-flex justify-content-between align-items-center">
+        <small class="text-muted">แก้ไขต้นฉบับได้ที่ไฟล์ Excel บน Google Drive แล้วกดซิงก์ข้อมูลล่าสุด</small>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="closeDataQualityModal()">ปิด</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== NOTIFICATION SETTINGS MODAL ==================== -->
+  <div id="notif-modal" class="note-modal-backdrop d-none" role="dialog" aria-modal="true" aria-labelledby="notif-modal-title" onclick="if(event.target===this) closeNotifModal()">
+    <div class="card note-modal-card modal-card-lg border-0">
+      <div class="card-header bg-white d-flex justify-content-between align-items-center py-2">
+        <h6 id="notif-modal-title" class="mb-0 fw-bold text-teal">
+          <i class="bi bi-bell-fill text-warning me-1"></i>ตั้งค่าการแจ้งเตือน Telegram &amp; LINE OA
+        </h6>
+        <button type="button" class="btn-close btn-sm" onclick="closeNotifModal()" aria-label="ปิด"></button>
+      </div>
+
+      <div class="modal-subtabs" id="notif-subtabs">
+        <button type="button" class="modal-subtab active" data-ntab="channels" onclick="switchNotifTab('channels')">
+          <i class="bi bi-broadcast me-1"></i>ช่องทาง &amp; เวลาแจ้งเตือน
+        </button>
+        <button type="button" class="modal-subtab" data-ntab="contacts" onclick="switchNotifTab('contacts')">
+          <i class="bi bi-person-lines-fill me-1"></i>ผูก Chat ID ราย พงส.
+        </button>
+      </div>
+
+      <div class="card-body modal-scroll-body">
+        <div id="notif-tab-channels">
+          <div id="notif-storage-banner" class="alert py-2 px-3 small mb-3 d-none"></div>
+
+          <div class="notif-section-box mb-3">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <div class="fw-bold text-primary"><i class="bi bi-telegram me-1"></i>Telegram Bot</div>
+              <div class="form-check form-switch mb-0">
+                <input class="form-check-input" type="checkbox" id="nc-tg-enabled" />
+                <label class="form-check-label small fw-semibold" for="nc-tg-enabled">เปิดใช้งาน Telegram</label>
+              </div>
+            </div>
+            <div class="row g-2">
+              <div class="col-md-7">
+                <label for="nc-tg-token" class="form-label small fw-semibold mb-1">
+                  Telegram Bot Token <span id="nc-tg-token-badge" class="badge bg-light text-muted border ms-1">ยังไม่ตั้งค่า</span>
+                </label>
+                <input type="password" id="nc-tg-token" class="form-control form-control-sm" placeholder="เว้นว่างเพื่อใช้ Token เดิม หรือวาง Token ใหม่..." autocomplete="new-password" />
+                <div class="form-check mt-1">
+                  <input class="form-check-input" type="checkbox" id="nc-tg-clear" />
+                  <label class="form-check-label small text-muted" for="nc-tg-clear">ล้าง Telegram Bot Token ที่บันทึกไว้</label>
+                </div>
+              </div>
+              <div class="col-md-5">
+                <label for="nc-tg-group" class="form-label small fw-semibold mb-1">Telegram Group Chat ID</label>
+                <input type="text" id="nc-tg-group" class="form-control form-control-sm" placeholder="เช่น -1001234567890" />
+              </div>
+            </div>
+            <div class="mt-2 d-flex justify-content-end">
+              <button type="button" class="btn btn-outline-primary btn-sm" id="btn-test-tg" onclick="testNotificationChannel('telegram')">
+                <i class="bi bi-send me-1"></i>ทดสอบส่ง Telegram
+              </button>
+            </div>
+          </div>
+
+          <div class="notif-section-box mb-3">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <div class="fw-bold text-success"><i class="bi bi-chat-dots-fill me-1"></i>LINE Official Account (Messaging API)</div>
+              <div class="form-check form-switch mb-0">
+                <input class="form-check-input" type="checkbox" id="nc-line-enabled" />
+                <label class="form-check-label small fw-semibold" for="nc-line-enabled">เปิดใช้งาน LINE OA</label>
+              </div>
+            </div>
+            <div class="row g-2">
+              <div class="col-md-7">
+                <label for="nc-line-token" class="form-label small fw-semibold mb-1">
+                  LINE Channel Access Token <span id="nc-line-token-badge" class="badge bg-light text-muted border ms-1">ยังไม่ตั้งค่า</span>
+                </label>
+                <input type="password" id="nc-line-token" class="form-control form-control-sm" placeholder="เว้นว่างเพื่อใช้ Token เดิม หรือวาง Token ใหม่..." autocomplete="new-password" />
+                <div class="form-check mt-1">
+                  <input class="form-check-input" type="checkbox" id="nc-line-clear" />
+                  <label class="form-check-label small text-muted" for="nc-line-clear">ล้าง LINE Token ที่บันทึกไว้</label>
+                </div>
+              </div>
+              <div class="col-md-5">
+                <label for="nc-line-group" class="form-label small fw-semibold mb-1">LINE Group ID / User ID</label>
+                <input type="text" id="nc-line-group" class="form-control form-control-sm" placeholder="เช่น Cxxxxxxxx... หรือ Uxxxxxxxx..." />
+              </div>
+            </div>
+            <div class="mt-2 d-flex justify-content-end">
+              <button type="button" class="btn btn-outline-success btn-sm" id="btn-test-line" onclick="testNotificationChannel('line')">
+                <i class="bi bi-send me-1"></i>ทดสอบส่ง LINE OA
+              </button>
+            </div>
+          </div>
+
+          <div class="notif-section-box mb-3">
+            <div class="fw-bold text-dark mb-2"><i class="bi bi-clock-history me-1"></i>การแจ้งเตือนอัตโนมัติ</div>
+            <div class="form-check form-switch mb-2">
+              <input class="form-check-input" type="checkbox" id="nc-notify-chat" />
+              <label class="form-check-label small fw-semibold" for="nc-notify-chat">แจ้งเตือนเข้ากลุ่มทันทีเมื่อ พงส. แชตอัปเดตความคืบหน้าคดี</label>
+            </div>
+            <div class="form-check form-switch mb-2">
+              <input class="form-check-input" type="checkbox" id="nc-digest-enabled" />
+              <label class="form-check-label small fw-semibold" for="nc-digest-enabled">ส่งสรุปยอดตอนเช้าอัตโนมัติทุกวัน (ชีทปี 69 ขึ้นไป)</label>
+            </div>
+            <div class="row g-2 align-items-center ps-3">
+              <div class="col-auto">
+                <label for="nc-digest-time" class="small fw-semibold mb-0">เวลาส่งสรุป:</label>
+              </div>
+              <div class="col-auto">
+                <input type="time" id="nc-digest-time" class="form-control form-control-sm" value="08:30" />
+              </div>
+              <div class="col-auto">
+                <div class="form-check mb-0">
+                  <input class="form-check-input" type="checkbox" id="nc-digest-weekdays" />
+                  <label class="form-check-label small" for="nc-digest-weekdays">เฉพาะวันจันทร์–ศุกร์</label>
+                </div>
+              </div>
+            </div>
+            <div id="nc-last-digest-info" class="small text-muted mt-2 ps-3"></div>
+          </div>
+
+          <div id="notif-test-result" class="d-none mb-2"></div>
+
+          <div class="d-flex justify-content-between align-items-center pt-2 border-top">
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="btn-test-all" onclick="testNotificationChannel('all')">
+              <i class="bi bi-broadcast me-1"></i>ทดสอบทุกช่องทาง
+            </button>
+            <div class="d-flex gap-2">
+              <button type="button" class="btn btn-secondary btn-sm" onclick="closeNotifModal()">ปิด</button>
+              <button type="button" class="btn btn-teal btn-sm px-3" id="btn-save-notif-config" onclick="saveNotifConfig()">
+                <i class="bi bi-check2 me-1"></i>บันทึกการตั้งค่า
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div id="notif-tab-contacts" class="d-none">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+            <div class="small text-muted">ผูก Telegram Chat ID / LINE User ID เพื่อให้ปุ่ม "ส่งเข้าแชตทันที" ส่งตรงถึง พงส.</div>
+            <input type="text" id="nc-contacts-search" class="form-control form-control-sm" style="width: 220px;" placeholder="ค้นหาชื่อ พงส..." oninput="renderNotifContactsTable()" />
+          </div>
+          <div class="cf-table-wrap border rounded" style="max-height: 360px; overflow-y: auto;">
+            <table class="cf-table">
+              <colgroup>
+                <col style="width: auto;" />
+                <col style="width: 190px;" />
+                <col style="width: 210px;" />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th class="col-text">พนักงานสอบสวน</th>
+                  <th class="col-text">Telegram Chat ID</th>
+                  <th class="col-text">LINE User ID</th>
+                </tr>
+              </thead>
+              <tbody id="nc-contacts-tbody"></tbody>
+            </table>
+          </div>
+          <div class="d-flex justify-content-end gap-2 mt-3 pt-2 border-top">
+            <button type="button" class="btn btn-secondary btn-sm" onclick="closeNotifModal()">ปิด</button>
+            <button type="button" class="btn btn-teal btn-sm px-3" id="btn-save-contacts" onclick="saveNotifContacts()">
+              <i class="bi bi-check2 me-1"></i>บันทึก Chat ID ทั้งหมด
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== ADMIN PIN LOGIN MODAL ==================== -->
+  <div id="admin-login-modal" class="note-modal-backdrop d-none" role="dialog" aria-modal="true" aria-labelledby="admin-login-title" onclick="if(event.target===this) closeAdminLoginModal()">
+    <div class="card note-modal-card border-0" style="max-width: 400px;">
+      <div class="card-header bg-white d-flex justify-content-between align-items-center py-2">
+        <h6 id="admin-login-title" class="mb-0 fw-bold text-teal">
+          <i class="bi bi-shield-lock-fill text-warning me-1"></i>เข้าสู่ระบบแอดมิน (Admin PIN)
+        </h6>
+        <button type="button" class="btn-close btn-sm" onclick="closeAdminLoginModal()" aria-label="ปิด"></button>
+      </div>
+      <div class="card-body">
+        <div class="small text-muted mb-3">
+          กรอกรหัส PIN สำหรับผู้ดูแลระบบเพื่อเปิดใช้งานเมนูตรวจข้อมูล, ตั้งค่าแจ้งเตือน Telegram/LINE, ซิงก์ข้อมูล และลบข้อความแชต
+        </div>
+        <div class="mb-3">
+          <label for="admin-pin-input" class="form-label small fw-semibold">รหัส PIN แอดมิน</label>
+          <input
+            type="password"
+            id="admin-pin-input"
+            class="form-control"
+            placeholder="กรอกรหัสผ่านแอดมิน..."
+            autocomplete="current-password"
+          />
+        </div>
+        <div id="admin-login-error" class="alert alert-danger py-2 px-3 small d-none"></div>
+        <div class="d-flex justify-content-end gap-2">
+          <button type="button" class="btn btn-secondary btn-sm" onclick="closeAdminLoginModal()">ยกเลิก</button>
+          <button type="button" class="btn btn-teal btn-sm px-3" id="btn-admin-login-submit" onclick="submitAdminLogin()">
+            <i class="bi bi-unlock-fill me-1"></i>เข้าสู่ระบบ
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-container" class="toast-container-custom"></div>
+
+  <script src="/static/app.js?v=20261213b"></script>
+</body>
+</html>
