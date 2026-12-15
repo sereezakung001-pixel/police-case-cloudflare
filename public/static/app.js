@@ -67,6 +67,7 @@ const LS_SENDER_ROLE = 'police_chat_sender_role';
 const LS_PORTAL_INV = 'police_portal_investigator';
 const LS_AUTO_REFRESH = 'police_auto_refresh_enabled';
 const LS_FONT_SCALE = 'police_font_scale';
+const LS_UI_THEME = 'police_ui_theme';
 const SS_ADMIN_TOKEN = 'police_admin_token';
 const PORTAL_ALERTS_MIN_YEAR_BE = 2569;
 
@@ -225,6 +226,7 @@ function truncateText(text, maxLen = 70) {
 
 /* ==================== INITIALIZATION ==================== */
 async function init() {
+  restoreThemePref();
   restoreFontScalePref();
   setupQuickSearchEvents();
   setupComposerEvents();
@@ -416,6 +418,7 @@ function setupQuickSearchEvents() {
 
   input.addEventListener('input', () => {
     const val = input.value.trim();
+    wrap.classList.toggle('has-value', val.length > 0);
     clearBtn.classList.toggle('d-none', val.length === 0);
     clearTimeout(quickSearchTimer);
     if (!val) {
@@ -458,6 +461,7 @@ function setupQuickSearchEvents() {
 
   clearBtn.addEventListener('click', () => {
     input.value = '';
+    wrap.classList.remove('has-value');
     clearBtn.classList.add('d-none');
     quickSearchMatches = [];
     quickSearchActiveIndex = -1;
@@ -668,7 +672,14 @@ async function loadDashboardActivity() {
 }
 
 function renderCharts(s, age) {
-  const chartFont = { family: "'Sarabun', sans-serif", size: 13.5 };
+  const isDark = document.documentElement.classList.contains('dark');
+  const textColor = isDark ? '#e2e8f0' : '#0f172a';
+  const subTextColor = isDark ? '#94a3b8' : '#475569';
+  const gridColor = isDark ? 'rgba(148, 163, 184, 0.14)' : 'rgba(15, 23, 42, 0.08)';
+  const cardBorder = isDark ? '#0f172a' : '#ffffff';
+  const tooltipBg = isDark ? 'rgba(15, 23, 42, 0.96)' : 'rgba(15, 23, 42, 0.92)';
+
+  const chartFont = { family: "'IBM Plex Sans Thai', 'Inter', sans-serif", size: 13, weight: 500 };
   const ctx1 = document.getElementById('chart-status');
   if (statusChart) statusChart.destroy();
   statusChart = new Chart(ctx1, {
@@ -677,17 +688,36 @@ function renderCharts(s, age) {
       labels: ['ยังไม่ส่ง (ว่าง)', '(ตัด CRIMES)', 'ส่งอัยการแล้ว', 'ปรับ', 'งดการสอบสวน'],
       datasets: [{
         data: [s.unsent || 0, s.sending || 0, s.sent || 0, s.fined || 0, s.suspended || 0],
-        backgroundColor: ['#dc2626', '#6d28d9', '#047857', '#0e7490', '#475569'],
-        borderWidth: 2,
-        borderColor: '#ffffff',
+        backgroundColor: ['#e11d48', '#7c3aed', '#059669', '#0891b2', '#64748b'],
+        borderWidth: 3,
+        borderColor: cardBorder,
+        hoverOffset: 8,
       }],
     },
     options: {
       responsive: true,
       maintainAspectRatio: false,
-      cutout: '58%',
+      cutout: '64%',
       plugins: {
-        legend: { position: 'right', labels: { boxWidth: 12, color: '#111827', font: chartFont } },
+        legend: {
+          position: 'right',
+          labels: {
+            usePointStyle: true,
+            pointStyle: 'circle',
+            boxWidth: 9,
+            boxHeight: 9,
+            padding: 14,
+            color: textColor,
+            font: chartFont,
+          },
+        },
+        tooltip: {
+          backgroundColor: tooltipBg,
+          padding: 10,
+          cornerRadius: 10,
+          titleFont: { family: "'IBM Plex Sans Thai', sans-serif", size: 13, weight: 'bold' },
+          bodyFont: { family: "'IBM Plex Sans Thai', sans-serif", size: 13 },
+        },
       },
     },
   });
@@ -702,17 +732,37 @@ function renderCharts(s, age) {
       datasets: [{
         label: 'จำนวนสำนวนค้าง (คดี)',
         data: ageLabels.map(k => age[k] || 0),
-        backgroundColor: ['#115e59', '#1d4ed8', '#d97706', '#ea580c', '#dc2626'],
-        borderRadius: 6,
+        backgroundColor: ['#0ea5e9', '#3b82f6', '#f59e0b', '#f97316', '#e11d48'],
+        borderRadius: 8,
+        borderSkipped: false,
+        maxBarThickness: 42,
       }],
     },
     options: {
       responsive: true,
       maintainAspectRatio: false,
-      plugins: { legend: { display: false } },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: tooltipBg,
+          padding: 10,
+          cornerRadius: 10,
+          titleFont: { family: "'IBM Plex Sans Thai', sans-serif", size: 13, weight: 'bold' },
+          bodyFont: { family: "'IBM Plex Sans Thai', sans-serif", size: 13 },
+        },
+      },
       scales: {
-        y: { beginAtZero: true, grid: { color: '#dbe2ea' }, ticks: { precision: 0, color: '#111827', font: chartFont } },
-        x: { grid: { display: false }, ticks: { color: '#111827', font: chartFont } },
+        y: {
+          beginAtZero: true,
+          border: { display: false },
+          grid: { color: gridColor },
+          ticks: { precision: 0, color: subTextColor, font: chartFont },
+        },
+        x: {
+          border: { display: false },
+          grid: { display: false },
+          ticks: { color: textColor, font: chartFont },
+        },
       },
     },
   });
@@ -735,7 +785,7 @@ function renderDashInvTable() {
     const pct = typeof r.completion_pct === 'number'
       ? r.completion_pct
       : (r.total ? Math.round(((r.sent + (r.fined_suspended || 0)) / r.total) * 1000) / 10 : 0);
-    const barColor = pct >= 80 ? '#047857' : (pct >= 50 ? '#115e59' : '#d97706');
+    const barColor = pct >= 80 ? '#059669' : (pct >= 50 ? '#2563eb' : '#d97706');
     const dueSoon = Number(r.due_soon_419 || 0);
     const rosterMeta = rosterByName.get(r.investigator) || {};
     const pos = r.position || rosterMeta.position || '';
@@ -1496,6 +1546,19 @@ function setupComposerEvents() {
 
 function setupKeyboardEvents() {
   document.addEventListener('keydown', (e) => {
+    // Command-K / Ctrl+K or '/' focuses Quick Case Search
+    const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+    const isTyping = tag === 'input' || tag === 'textarea' || tag === 'select' || (e.target && e.target.isContentEditable);
+    if (((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') || (e.key === '/' && !isTyping && !e.ctrlKey && !e.metaKey && !e.altKey)) {
+      const qs = document.getElementById('quick-search-input');
+      if (qs) {
+        e.preventDefault();
+        qs.focus();
+        qs.select();
+        return;
+      }
+    }
+
     if (e.key === 'Escape') {
       const adminModal = document.getElementById('admin-login-modal');
       if (adminModal && !adminModal.classList.contains('d-none')) {
@@ -1925,6 +1988,39 @@ async function syncNow() {
     btn.disabled = false;
     btn.innerHTML = '<i class="bi bi-arrow-repeat me-1"></i>ซิงก์ข้อมูลล่าสุด';
   }
+}
+
+/* ==================== THEME SWITCHER (LIGHT / DARK) ==================== */
+function setTheme(mode, rerenderCharts = true) {
+  const isDark = mode === 'dark';
+  document.documentElement.classList.toggle('dark', isDark);
+  try { localStorage.setItem(LS_UI_THEME, isDark ? 'dark' : 'light'); } catch (_) {}
+
+  const iconEl = document.getElementById('theme-toggle-icon');
+  const labelEl = document.getElementById('theme-toggle-label');
+  if (iconEl) {
+    iconEl.className = isDark ? 'bi bi-sun-fill' : 'bi bi-moon-stars-fill';
+  }
+  if (labelEl) {
+    labelEl.innerText = isDark ? 'โหมดสว่าง' : 'โหมดมืด';
+  }
+
+  if (rerenderCharts && dashData) {
+    renderCharts(dashData.summary || {}, dashData.age_breakdown || {});
+  }
+}
+
+function toggleTheme() {
+  const isDark = document.documentElement.classList.contains('dark');
+  setTheme(isDark ? 'light' : 'dark', true);
+}
+
+function restoreThemePref() {
+  let saved = 'light';
+  try {
+    saved = localStorage.getItem(LS_UI_THEME) || 'light';
+  } catch (_) {}
+  setTheme(saved, false);
 }
 
 /* ==================== SENIOR-FRIENDLY FONT SIZE SWITCHER ==================== */
